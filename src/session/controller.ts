@@ -3,7 +3,7 @@ import {BleError, BleIssue, FoundDevice, openBle, prepareBle, scan} from '../ble
 import {Bench, DeviceKind} from '../protocol/devices';
 import {MessageParser, NXMessage} from '../protocol/messages';
 import {openSim} from '../sim/simLink';
-import {MotorInfo, newRunId, Run, saveRun} from '../storage/runs';
+import {MAX_SAMPLES, MotorInfo, newRunId, Run, saveRun} from '../storage/runs';
 import {settingsStore, updateSettings} from '../storage/settings';
 import {BenchSession, BenchState, FireBlock, initialBench} from './BenchSession';
 import {AccelSample, FlightSession, FlightState, initialFlight} from './FlightSession';
@@ -65,8 +65,6 @@ function log(dir: Direction, text: string): void {
 
 /** Silencio tras el cual un mensaje sin terminador se da por completo. */
 const IDLE_FLUSH_MS = 120;
-/** Si aparece un solo módulo conocido, se conecta sin preguntar pasado este tiempo. */
-const AUTO_PICK_MS = 2500;
 const SCAN_MS = 12000;
 /** La computadora de vuelo manda N+A= cada 1 s, o cada ~3 s si está en error. */
 const LISTEN_MS = {flight: 5000, bench: 3200, knownBench: 1300};
@@ -130,8 +128,11 @@ function search(mine: number): void {
       }
       const found = app.get().found.filter(x => x.id !== d.id);
       app.set({found: [...found, d].sort((a, b) => Number(b.known) - Number(a.known))});
-      // El módulo que ya se identificó como este equipo no necesita elegirse.
-      if (settingsStore.get().known[d.id] === app.get().target) {
+      // Los BT05 se llaman todos igual: la primera vez se elige a mano. Después se conecta
+      // solo, salvo que haya más de un equipo guardado de este tipo.
+      const {known} = settingsStore.get();
+      const {target} = app.get();
+      if (known[d.id] === target && Object.values(known).filter(k => k === target).length === 1) {
         choose(d);
       }
     },
@@ -142,12 +143,6 @@ function search(mine: number): void {
       }
     },
   );
-  const auto = setTimeout(() => {
-    const known = app.get().found.filter(d => d.known);
-    if (known.length === 1 && !settingsStore.get().known[known[0].id]) {
-      choose(known[0]);
-    }
-  }, AUTO_PICK_MS);
   const end = setTimeout(() => {
     endScan();
     if (app.get().found.length === 0) {
@@ -155,7 +150,6 @@ function search(mine: number): void {
     }
   }, SCAN_MS);
   stopScan = () => {
-    clearTimeout(auto);
     clearTimeout(end);
     stop();
   };
@@ -223,10 +217,12 @@ async function attach(opened: Link, mine: number, resume: DeviceKind | null): Pr
       app.set({issue: 'notFlight'});
       return;
     }
-    if (!app.get().demo) {
-      updateSettings({known: {...settingsStore.get().known, [opened.id]: kind}});
-    }
   }
+  const remember = (is: DeviceKind) => {
+    if (!app.get().demo) {
+      updateSettings({known: {...settingsStore.get().known, [opened.id]: is}});
+    }
+  };
 
   const write = (data: string): Promise<void> => {
     log('tx', data);
@@ -234,6 +230,7 @@ async function attach(opened: Link, mine: number, resume: DeviceKind | null): Pr
   };
   app.set({phase: 'online', kind, issue: null});
   if (kind === 'flight') {
+    remember('flight');
     flightLog = [];
     flight = new FlightSession(write, s => mine === gen && app.set({flight: s}));
     await flight.start();
@@ -249,8 +246,9 @@ async function attach(opened: Link, mine: number, resume: DeviceKind | null): Pr
     abortWanted = false;
     await bench.abort();
   }
-  if (mine === gen) {
-    await bench.start();
+  // Que sea el banco pudo salir de una espera sin respuesta: se guarda recién cuando contesta como tal.
+  if (mine === gen && (await bench.start()) && mine === gen) {
+    remember('bench');
   }
 }
 
@@ -405,6 +403,9 @@ function record(m: NXMessage, before: number | null): void {
       return;
     }
     const run = app.get().run ?? beginRun();
+    if (run.samples.length >= MAX_SAMPLES) {
+      return;
+    }
     const next = {...run, samples: [...run.samples, {t: m.time, g: m.grams}]};
     app.set({run: next});
     // La SD del banco está deshabilitada: el teléfono es la única copia.

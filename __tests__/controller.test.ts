@@ -73,6 +73,13 @@ function plug(dev: SimDevice) {
   return {sent, cut};
 }
 
+/** Conectar y elegir el módulo de la lista, como la primera vez. */
+async function link(target: 'bench' | 'flight') {
+  c.connect(target);
+  await wait(50);
+  c.choose(c.app.get().found[0]);
+}
+
 afterEach(async () => {
   await c.declareSafe();
   jest.clearAllTimers();
@@ -105,7 +112,7 @@ test('demo: ensayo completo de punta a punta, guardado y analizable', async () =
 test('cancelar la cuenta regresiva: nunca sale NX+SS=3', async () => {
   const dev = new BenchFirmware();
   const {sent} = plug(dev);
-  c.connect('bench');
+  await link('bench');
   await wait(9000);
   expect(c.app.get().phase).toBe('online');
   c.startCountdown({name: ''});
@@ -120,7 +127,7 @@ test('algo se apoya en la celda durante la cuenta: se cancela sola', async () =>
   let g = 0;
   dev.load = () => g;
   const {sent} = plug(dev);
-  c.connect('bench');
+  await link('bench');
   await wait(9000);
   c.startCountdown({name: ''});
   await wait(2000);
@@ -133,7 +140,7 @@ test('algo se apoya en la celda durante la cuenta: se cancela sola', async () =>
 test('el encendedor no prende: corta solo a los 15 s', async () => {
   const dev = new BenchFirmware();
   plug(dev);
-  c.connect('bench');
+  await link('bench');
   await wait(9000);
   c.startCountdown({name: ''});
   await wait(6000);
@@ -149,7 +156,7 @@ test('el encendedor no prende: corta solo a los 15 s', async () => {
 test('se corta el BLE con el encendedor vivo: alerta, y ABORTAR sale primero al volver', async () => {
   const dev = new BenchFirmware();
   const p = plug(dev);
-  c.connect('bench');
+  await link('bench');
   await wait(9000);
   c.startCountdown({name: ''});
   await wait(6500);
@@ -178,7 +185,7 @@ test('se corta durante el quemado y vuelve: un solo ensayo, sin reencender', asy
   const pins: boolean[] = [];
   dev.onIgnitionPin = h => pins.push(h);
   const p = plug(dev);
-  c.connect('bench');
+  await link('bench');
   await wait(9000);
   runsStore.set({runs: []});
   c.startCountdown({name: ''});
@@ -198,7 +205,7 @@ test('se corta durante el quemado y vuelve: un solo ensayo, sin reencender', asy
 test('pedí el banco pero contesta la computadora de vuelo: no se le manda ningún salto de línea', async () => {
   const dev = new FlightFirmware();
   const {sent} = plug(dev);
-  c.connect('bench');
+  await link('bench');
   await wait(9000);
   expect(c.app.get()).toMatchObject({phase: 'online', kind: 'flight'});
   expect(sent.join('')).toBe('NX+STATENX+LOGS');
@@ -207,7 +214,7 @@ test('pedí el banco pero contesta la computadora de vuelo: no se le manda ning�
 
 test('pedí la computadora de vuelo pero es el banco: no se escribe nada', async () => {
   const {sent} = plug(new BenchFirmware());
-  c.connect('flight');
+  await link('flight');
   await wait(9000);
   expect(c.app.get()).toMatchObject({phase: 'off', issue: 'notFlight'});
   expect(sent).toEqual([]);
@@ -221,4 +228,52 @@ test('con dos BT05 a la vista se pregunta', async () => {
   expect(c.app.get().phase).toBe('scanning');
   expect(c.app.get().found).toHaveLength(2);
   mockBle.found = ['aa'];
+});
+
+test('un BT05 nuevo no se conecta solo; una vez que contestó como banco, sí', async () => {
+  const {sent} = plug(new BenchFirmware());
+  c.connect('bench');
+  await wait(9000);
+  expect(c.app.get().phase).toBe('scanning');
+  expect(sent).toEqual([]);
+
+  c.choose(c.app.get().found[0]);
+  await wait(9000);
+  expect(c.app.get().phase).toBe('online');
+  expect(settingsStore.get().known).toEqual({aa: 'bench'});
+
+  await c.disconnect();
+  c.connect('bench');
+  await wait(9000);
+  expect(c.app.get().phase).toBe('online');
+});
+
+test('con dos bancos guardados se vuelve a preguntar', async () => {
+  settingsStore.set({known: {aa: 'bench', bb: 'bench'}});
+  plug(new BenchFirmware());
+  c.connect('bench');
+  await wait(5000);
+  expect(c.app.get().phase).toBe('scanning');
+});
+
+test('un módulo que no contesta como banco no queda guardado', async () => {
+  const mute = new BenchFirmware();
+  mute.rx = () => {};
+  plug(mute);
+  await link('bench');
+  await wait(15000);
+  expect(settingsStore.get().known).toEqual({});
+});
+
+test('un registro dañado no se carga ni tapa a los demás', async () => {
+  const good = {id: 'ok', source: 'csv', startedAt: 1, status: 'complete', motor: {name: ''}, samples: [{t: 0, g: 1}]};
+  mockDisk['nx.run.ok'] = JSON.stringify(good);
+  mockDisk['nx.run.nulo'] = JSON.stringify({...good, id: 'nulo', samples: [null]});
+  mockDisk['nx.run.enorme'] = JSON.stringify({...good, id: 'enorme', samples: Array(20001).fill({t: 0, g: 1})});
+  runsStore.set({runs: []});
+  await loadRuns();
+  const ids = runsStore.get().runs.map(r => r.id);
+  expect(ids).toContain('ok');
+  expect(ids).not.toContain('nulo');
+  expect(ids).not.toContain('enorme');
 });

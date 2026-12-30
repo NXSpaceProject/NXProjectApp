@@ -8,6 +8,7 @@ NXProjectApp is a specialized mobile application built with React Native, design
 ## ⚠️ Safety
 - **Do not use the original app (before 2.0) with StaticFire firmware 1.1.** That firmware keeps the last command it received and can run it again when the app reconnects. After a test, this can fire the igniter a second time. Until the bench runs firmware 1.2, cut its power after every test. App 2.0 avoids the problem on its side.
 - **Do the first run without a motor or igniter.** Put an LED or a multimeter on pin 9. Check that it turns on when the countdown ends, that ABORT turns it off, and that it stays off after reconnecting.
+- The bench accepts commands from any phone that connects to it, with no password. Connect the igniter last, once the area is clear.
 - App 2.0 has been tested on an Android emulator with a virtual BT05 module. It has not been tested with the real hardware yet.
 
 ## Key Features
@@ -38,7 +39,7 @@ NXProjectApp is a specialized mobile application built with React Native, design
 | Static fire bench (Arduino Nano, HX711, BT05) | StaticFire 1.1 and 1.2 |
 | Flight computer (Arduino Mega, BT05) | FlightComputer 0.1.1 |
 
-The app looks for a BLE device named `BT05` and uses the same `NX+` serial protocol as the original app. The module does not need to be paired from the Android settings.
+The app looks for a BLE device named `BT05` and uses the same `NX+` serial protocol as the original app. The module does not need to be paired from the Android settings. Pick it from the list the first time; after that the app connects on its own.
 
 ## Build
 Requires Node 22.11 or later, JDK 17 and the Android SDK (platform 37, NDK 28.2).

@@ -60,6 +60,10 @@ export class BenchSession {
    * lo guardado es un NX+CEL inofensivo.
    */
   private neutral = false;
+  /** Se mandó encender y el equipo todavía no contestó. */
+  private firing = false;
+  /** En ese lapso llegó un READY: puede ser viejo, o el 1.2 avisando que rechazó el encendido. */
+  private doubt = false;
   private closed = false;
   private poll: ReturnType<typeof setInterval> | null = null;
 
@@ -115,20 +119,42 @@ export class BenchSession {
   private onState(device: number): void {
     const patch: Partial<BenchState> = {device, responding: true};
     if (device === Bench.IGNITION || device === Bench.STARTUP) {
+      this.firing = false;
       patch.igniter = 'live';
       patch.firedAt = this.state.firedAt ?? Date.now();
-    } else {
+    } else if (this.pinIsOff(device)) {
       patch.igniter = 'safe';
       if (device !== Bench.BURNING) {
         patch.firedAt = null;
       }
+    } else if (this.state.igniter !== 'safe') {
+      // Sin prueba de que se apagó se lo sigue tratando como vivo, y el corte automático sigue corriendo.
+      patch.igniter = 'unknown';
+      this.doubt = this.doubt || device === Bench.READY;
     }
     if (device === Bench.ABORTED) {
       patch.abort = 'confirmed';
-    } else if (device === Bench.READY || device === Bench.ENDED) {
+    } else if (patch.igniter === 'safe' && (device === Bench.READY || device === Bench.ENDED)) {
       patch.abort = 'idle';
     }
     this.set(patch);
+  }
+
+  /** Estados a los que los dos firmwares solo llegan con el pin de ignición en LOW. */
+  private pinIsOff(device: number): boolean {
+    switch (device) {
+      case Bench.BURNING:
+      case Bench.ENDED:
+      case Bench.ABORTED:
+        return true;
+      case Bench.READY:
+        return !this.firing;
+      case Bench.SD_ERROR:
+        // Como respuesta al encendido: la tarjeta falla antes de energizar el pin.
+        return this.firing;
+      default:
+        return false;
+    }
   }
 
   // ── Salida ─────────────────────────────────────────────────────────────────
@@ -328,10 +354,18 @@ export class BenchSession {
       if (block) {
         return block;
       }
+      this.firing = true;
+      this.doubt = false;
       this.set({igniter: 'unknown', firedAt: Date.now(), abort: 'idle'});
-      const reply = this.waitFor(m => m.type === 'state', FIRE_CONFIRM_MS);
+      const reply = this.waitFor(m => m.type === 'state' && m.value !== Bench.READY, FIRE_CONFIRM_MS);
       await this.send(Cmd.FIRE).catch(() => {});
       const m = await reply;
+      this.firing = false;
+      if (!m && this.doubt && this.alive(epoch)) {
+        // Lo que conteste ahora ya es posterior al encendido.
+        await this.guarded(Cmd.STATE, epoch, s => s.type === 'state');
+        return null;
+      }
       if (m?.type === 'state' && m.value === Bench.IGNITION && this.alive(epoch)) {
         // Pisar cuanto antes el NX+SS=3 que quedó guardado en el equipo.
         await sleep(QUIET_MS);

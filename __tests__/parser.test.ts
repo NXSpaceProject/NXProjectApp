@@ -51,3 +51,8 @@ test('ruido y celda sin lectura', () => {
 test('un "-0.00" del equipo se guarda como cero', () => {
   expect(parse('C=-0.00')).toEqual([{type: 'cell', grams: 0}]);
 });
+
+test('un estado que no existe no se toma como estado', () => {
+  const p = new MessageParser();
+  expect([...p.push('NX+STATE=12'), ...p.flush()].some(m => m.type === 'state')).toBe(false);
+});

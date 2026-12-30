@@ -41,7 +41,7 @@ function build(prefix: Prefix, value: string): NXMessage {
   const parts = value.split(',').map(num);
   switch (prefix) {
     case 'NX+STATE=':
-      return /^\d{1,2}$/.test(value)
+      return /^(?:10|\d)$/.test(value)
         ? {type: 'state', value: Number(value)}
         : {type: 'unknown', raw: prefix + value};
     case 'NX+RAT=':

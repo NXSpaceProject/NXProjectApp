@@ -126,6 +126,7 @@ export const en: Record<keyof typeof es, string> = {
   runsEmptyHint: 'Measured curves are saved automatically. You can also import the CSV from the SD card.',
   importCsv: 'Import CSV',
   importBad: 'The file has no recognizable curve. It needs time and thrust columns.',
+  importBig: 'The file is too large. Trim it to the test itself, with 20,000 readings at most.',
   importFail: 'The file could not be read.',
   storageFail: 'Could not save to the phone. Check the free space.',
   noName: 'Unnamed',

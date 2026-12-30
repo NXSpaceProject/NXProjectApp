@@ -44,11 +44,25 @@ export interface Scale {
   x0: number;
   x1: number;
 }
+/** Con un ciclo: `Math.min(...lista)` revienta la pila si la lista es muy larga. */
+function extent(series: Series[], key: 'x' | 'y', from: number, to: number): [number, number] {
+  let lo = from;
+  let hi = to;
+  for (const s of series) {
+    for (const p of s.pts) {
+      lo = Math.min(lo, p[key]);
+      hi = Math.max(hi, p[key]);
+    }
+  }
+  return [lo, hi];
+}
+
 /** Rango horizontal: lo usa también quien traduce un toque a un tiempo. */
 export function xRange(series: Series[]): Scale {
-  const xs = series.flatMap(s => s.pts.map(p => p.x));
-  const x0 = xs.length ? Math.min(...xs) : 0;
-  const x1 = xs.length ? Math.max(...xs) : 1;
+  const [x0, x1] = extent(series, 'x', Infinity, -Infinity);
+  if (x0 > x1) {
+    return {x0: 0, x1: 1};
+  }
   return {x0, x1: x1 > x0 ? x1 : x0 + 1};
 }
 export const touchToX = (px: number, width: number, {x0, x1}: Scale): number =>
@@ -73,9 +87,7 @@ export const Plot = memo(function Plot({
     const own = xRange(series);
     const x0 = span ? Math.min(span.x0, own.x0) : own.x0;
     const x1 = span ? Math.max(span.x1, own.x1) : own.x1;
-    const ys = series.flatMap(s => s.pts.map(p => p.y));
-    let y0 = Math.min(...ys, includeZero ? 0 : Infinity);
-    let y1 = Math.max(...ys, includeZero ? 0 : -Infinity);
+    let [y0, y1] = extent(series, 'y', includeZero ? 0 : Infinity, includeZero ? 0 : -Infinity);
     if (!Number.isFinite(y0) || !Number.isFinite(y1)) {
       y0 = 0;
       y1 = minSpan;
@@ -169,7 +181,7 @@ export const Spark = memo(function Spark({
       return '';
     }
     const {x0, x1} = xRange([{pts, color}]);
-    const y1 = Math.max(...pts.map(p => p.y), 0.001);
+    const [, y1] = extent([{pts, color}], 'y', 0, 0.001);
     return pts
       .map((p, i) => {
         const x = 2 + ((p.x - x0) / (x1 - x0)) * (width - 4);

@@ -5,13 +5,16 @@ import {parseCsv} from '../analysis/files';
 import {analyze} from '../analysis/metrics';
 import {Key, useNum, useT} from '../i18n';
 import {useStore} from '../session/store';
-import {newRunId, Run, runsStore, saveRun} from '../storage/runs';
+import {MAX_SAMPLES, newRunId, Run, runsStore, saveRun} from '../storage/runs';
 import {Group, IconBtn, T, useGround} from '../ui/kit';
 import {openSheet} from '../ui/nav';
 import {Spark} from '../ui/Plot';
 import {useWhen} from '../ui/runText';
 import {Screen} from '../ui/Screen';
 import {GUTTER, useTheme} from '../ui/theme';
+
+/** Alcanza de sobra para MAX_SAMPLES renglones. */
+const MAX_FILE = 4e6;
 
 export function RunsScreen() {
   const t = useT();
@@ -25,7 +28,15 @@ export function RunsScreen() {
     setProblem(null);
     try {
       const [file] = await pick({type: '*/*'});
+      if ((file.size ?? 0) > MAX_FILE) {
+        setProblem('importBig');
+        return;
+      }
       const samples = parseCsv(await (await fetch(file.uri)).text());
+      if (samples.length > MAX_SAMPLES) {
+        setProblem('importBig');
+        return;
+      }
       if (!analyze(samples)) {
         setProblem('importBad');
         return;

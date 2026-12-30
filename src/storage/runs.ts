@@ -20,6 +20,9 @@ export interface Run {
   motor: MotorInfo;
 }
 
+/** Más de 15 minutos a 50 ms. Un registro enorme no se puede dibujar ni volver a leer del disco. */
+export const MAX_SAMPLES = 20000;
+
 const PREFIX = 'nx.run.';
 
 export const runsStore = createStore<{loaded: boolean; runs: Run[]; failed: boolean}>({
@@ -30,7 +33,15 @@ export const runsStore = createStore<{loaded: boolean; runs: Run[]; failed: bool
 
 const isRun = (r: unknown): r is Run => {
   const x = r as Run;
-  return !!x && typeof x.id === 'string' && Array.isArray(x.samples) && typeof x.startedAt === 'number';
+  return (
+    !!x &&
+    typeof x.id === 'string' &&
+    typeof x.startedAt === 'number' &&
+    typeof x.motor?.name === 'string' &&
+    Array.isArray(x.samples) &&
+    x.samples.length <= MAX_SAMPLES &&
+    x.samples.every(s => Number.isFinite(s?.t) && Number.isFinite(s?.g))
+  );
 };
 
 export async function loadRuns(): Promise<void> {

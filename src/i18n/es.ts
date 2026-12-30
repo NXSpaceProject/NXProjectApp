@@ -132,6 +132,7 @@ export const es = {
   runsEmptyHint: 'Las curvas medidas se guardan solas. También se puede importar el CSV de la tarjeta SD.',
   importCsv: 'Importar CSV',
   importBad: 'El archivo no tiene una curva reconocible. Hacen falta columnas de tiempo y empuje.',
+  importBig: 'El archivo es demasiado grande. Recortarlo a la parte del ensayo, con 20.000 mediciones como máximo.',
   importFail: 'No se pudo leer el archivo.',
   storageFail: 'No se pudo guardar en el teléfono. Revisar el espacio libre.',
   noName: 'Sin nombre',

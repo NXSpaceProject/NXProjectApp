@@ -186,6 +186,77 @@ test('el encendido se manda una sola vez aunque no haya confirmación', async ()
   expect(b.session.snapshot.igniter).toBe('unknown');
 });
 
+describe('solo se da por apagado con prueba', () => {
+  const state = (value: number): NXMessage => ({type: 'state', value});
+
+  test('un READY viejo pisa la confirmación: se vuelve a preguntar, sin reencender', async () => {
+    const b = bench();
+    await finish(b.dev, b.session.start());
+    // Se pierde el NX+STATE=4 y en su lugar llega un READY atrasado.
+    const tx = b.dev.onTx;
+    b.dev.onTx = s => {
+      b.dev.onTx = tx;
+      tx(s);
+      b.dev.onTx = x => {
+        b.dev.onTx = tx;
+        tx(x === 'NX+STATE=4' ? 'NX+STATE=1' : x);
+      };
+    };
+    const firing = b.session.fire();
+    await run(b.dev, 1500);
+    expect(b.dev.pin).toBe(true);
+    expect(b.session.snapshot.device).toBe(Bench.READY);
+    expect(b.session.snapshot.igniter).toBe('unknown');
+    expect(b.session.snapshot.firedAt).not.toBeNull();
+    await finish(b.dev, firing);
+    expect(b.session.snapshot).toMatchObject({device: Bench.IGNITION, igniter: 'live'});
+    expect(b.pins).toEqual([true]);
+    expect(b.sent.filter(s => s.includes('SS=3'))).toHaveLength(1);
+  });
+
+  test('el 1.2 rechaza el encendido contestando READY: vuelve a estar listo', async () => {
+    const ref: {b?: ReturnType<typeof bench>} = {};
+    const b = bench({
+      drop: s => {
+        if (!s.includes('SS=3')) {
+          return false;
+        }
+        setTimeout(() => ref.b?.dev.onTx('NX+STATE=1'), 20);
+        return true;
+      },
+    });
+    ref.b = b;
+    await finish(b.dev, b.session.start());
+    expect(await finish(b.dev, b.session.fire())).toBeNull();
+    expect(b.session.snapshot).toMatchObject({device: Bench.READY, igniter: 'safe', firedAt: null});
+    expect(b.pins).toEqual([]);
+  });
+
+  test.each([Bench.CHECKING, Bench.CHECK_ENGINE, Bench.SHUTDOWN, Bench.ERROR, Bench.SD_ERROR])(
+    'estado %s con el encendedor vivo: sigue como peligroso y el corte sigue contando',
+    async value => {
+      const b = bench();
+      await finish(b.dev, b.session.start());
+      await finish(b.dev, b.session.fire());
+      const {firedAt} = b.session.snapshot;
+      b.session.receive(state(value));
+      expect(b.session.snapshot).toMatchObject({igniter: 'unknown', firedAt});
+      expect(await finish(b.dev, b.session.abort())).toBe(true);
+      expect(b.session.snapshot.igniter).toBe('safe');
+    },
+  );
+
+  test('falla de tarjeta como respuesta al encendido: el pin nunca se encendió', async () => {
+    const b = bench({drop: s => s.includes('SS=3')});
+    await finish(b.dev, b.session.start());
+    const firing = b.session.fire();
+    await run(b.dev, 300);
+    b.session.receive(state(Bench.SD_ERROR));
+    await finish(b.dev, firing);
+    expect(b.session.snapshot).toMatchObject({device: Bench.SD_ERROR, igniter: 'safe'});
+  });
+});
+
 test('abort insiste hasta que el equipo confirma', async () => {
   let lost = 3;
   const b = bench({drop: s => s.includes('SS=7') && lost-- > 0});

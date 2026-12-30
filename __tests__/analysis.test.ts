@@ -1,3 +1,4 @@
+import {xRange} from '../src/ui/Plot';
 import {fileBase, parseCsv, runToCsv, runToEng} from '../src/analysis/files';
 import {analyze, G0, motorClass, specificImpulse, ticks} from '../src/analysis/metrics';
 import type {Run} from '../src/storage/runs';
@@ -92,4 +93,10 @@ test('nombre de archivo sin caracteres raros y marcas de eje redondas', () => {
   expect(fileBase(r)).toMatch(/^NX-05-+\d{8}-\d{4}$/);
   expect(ticks(0, 18.2, 4)).toEqual([0, 5, 10, 15]);
   expect(ticks(-16, 165, 4)).toEqual([0, 50, 100, 150]);
+});
+
+test('una curva larguísima no revienta el gráfico', () => {
+  const pts = Array.from({length: 300000}, (_, i) => ({x: i, y: i % 100}));
+  expect(xRange([{pts, color: ''}])).toEqual({x0: 0, x1: 299999});
+  expect(xRange([])).toEqual({x0: 0, x1: 1});
 });
