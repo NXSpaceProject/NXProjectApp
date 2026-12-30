@@ -1,0 +1,25 @@
+{
+  "migIndex": 1,
+  "data": [
+    {
+      "path": "assets/fonts/SairaExtraCondensed-Bold.ttf",
+      "sha1": "318b18d25cfb0a732c448ac88ace0424b511cdce"
+    },
+    {
+      "path": "assets/fonts/SairaExtraCondensed-SemiBold.ttf",
+      "sha1": "69418d58018b3056a69c995d7b62702015538907"
+    },
+    {
+      "path": "assets/fonts/SairaSemiCondensed-Medium.ttf",
+      "sha1": "947e6c37f821cdc2c87c617a1296443e1ac8bc45"
+    },
+    {
+      "path": "assets/fonts/SairaSemiCondensed-Regular.ttf",
+      "sha1": "22089752f6d03f956d5edc83673263996d5919f6"
+    },
+    {
+      "path": "assets/fonts/SairaSemiCondensed-SemiBold.ttf",
+      "sha1": "65e72c2a0951ab852cbd11f74f287a4e035ed3eb"
+    }
+  ]
+}
